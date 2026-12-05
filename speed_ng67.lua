@@ -1,11 +1,13 @@
 
--- WAW MINI | OPTIMIZED COMPLETE
+-- WAW MINI | OPTIMIZED COMPLETE + BRAINROT PLASTIC FPS
 -- LocalScript | Roblox Studio
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 
 local Player = Players.LocalPlayer
 
@@ -20,6 +22,132 @@ local States = {
 }
 
 local ThemeColor = Color3.fromRGB(138, 43, 226)
+
+-- =========================================
+-- BRAINROT PLASTIC FPS
+-- =========================================
+
+local VisualConnections = {}
+
+local function cleanVisual(obj)
+    if obj:IsA("BasePart") then
+        obj.Material = Enum.Material.Plastic
+        obj.Reflectance = 0
+        obj.CastShadow = false
+
+    elseif obj:IsA("ParticleEmitter")
+        or obj:IsA("Trail")
+        or obj:IsA("Beam")
+        or obj:IsA("Fire")
+        or obj:IsA("Smoke")
+        or obj:IsA("Sparkles") then
+
+        obj.Enabled = false
+
+    elseif obj:IsA("Highlight") then
+        obj.Enabled = false
+
+    elseif obj:IsA("Decal")
+        or obj:IsA("Texture")
+        or obj:IsA("SurfaceAppearance") then
+
+        obj:Destroy()
+    end
+end
+
+local function isPlayer(model)
+    return Players:GetPlayerFromCharacter(model) ~= nil
+end
+
+local function simplifyBrainrot(model)
+    if not model:IsA("Model") or isPlayer(model) then
+        return
+    end
+
+    for _, obj in ipairs(model:GetDescendants()) do
+        cleanVisual(obj)
+    end
+
+    local humanoid = model:FindFirstChildOfClass("Humanoid")
+
+    if humanoid then
+        local animator = humanoid:FindFirstChildOfClass("Animator")
+
+        if animator then
+            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                track:Stop(0)
+            end
+        end
+    end
+
+    for _, obj in ipairs(model:GetDescendants()) do
+        if obj:IsA("AnimationController") then
+            local animator = obj:FindFirstChildOfClass("Animator")
+
+            if animator then
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    track:Stop(0)
+                end
+            end
+        end
+    end
+end
+
+-- LIGHTING
+Lighting.GlobalShadows = false
+Lighting.ShadowSoftness = 0
+Lighting.EnvironmentDiffuseScale = 0
+Lighting.EnvironmentSpecularScale = 0
+
+for _, obj in ipairs(Lighting:GetChildren()) do
+    if obj:IsA("PostEffect") then
+        obj.Enabled = false
+    end
+end
+
+-- REMOVE SKY
+local function removeSky()
+    for _, obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("Sky") then
+            obj:Destroy()
+        end
+    end
+end
+
+removeSky()
+
+VisualConnections[#VisualConnections + 1] =
+    Lighting.ChildAdded:Connect(function(obj)
+        if obj:IsA("Sky") then
+            obj:Destroy()
+        elseif obj:IsA("PostEffect") then
+            obj.Enabled = false
+        end
+    end)
+
+-- EXISTING MODELS
+for _, obj in ipairs(Workspace:GetDescendants()) do
+    if obj:IsA("Model") and not isPlayer(obj) then
+        simplifyBrainrot(obj)
+    end
+end
+
+-- NEW OBJECTS
+VisualConnections[#VisualConnections + 1] =
+    Workspace.DescendantAdded:Connect(function(obj)
+        task.defer(function()
+            if not obj.Parent then return end
+
+            cleanVisual(obj)
+
+            if obj:IsA("Model") then
+                simplifyBrainrot(obj)
+            end
+        end)
+    end)
+
+print("[WAW] BRAINROT PLASTIC FPS ACTIVATED")
+print("[WAW] SKY REMOVER ACTIVATED")
 
 -- =========================================
 -- ANTI RAGDOLL
@@ -38,6 +166,7 @@ local function stopAntiRagdoll()
         pcall(function()
             AntiRagdollState.conn:Disconnect()
         end)
+
         AntiRagdollState.conn = nil
     end
 end
@@ -90,6 +219,7 @@ local function startAntiRagdoll()
                         for _, descendant in ipairs(character:GetDescendants()) do
                             if descendant:IsA("Motor6D")
                                 or descendant:IsA("Constraint") then
+
                                 joints[#joints + 1] = descendant
                             end
                         end
@@ -179,6 +309,7 @@ local function applySpeed()
         or state == Enum.HumanoidStateType.Physics
         or state == Enum.HumanoidStateType.Ragdoll
         or state == Enum.HumanoidStateType.FallingDown then
+
         return
     end
 
@@ -186,6 +317,7 @@ local function applySpeed()
 
     if dir.Magnitude > 0.05 then
         lastMoveDir = dir
+
     elseif lastMoveDir.Magnitude > 0.05 then
         local stillHolding = false
 
@@ -370,11 +502,13 @@ local function isBuyPrompt(prompt)
     end
 
     local attachment = prompt.Parent
+
     if not attachment or attachment.Name ~= "PromptAttachment" then
         return false
     end
 
     local part = attachment.Parent
+
     if not part or part.Name ~= "Part" then
         return false
     end
@@ -414,18 +548,17 @@ local function removePrompt(object)
     end
 end
 
--- Initial scan: runs once, not every frame.
-for _, object in ipairs(workspace:GetDescendants()) do
+for _, object in ipairs(Workspace:GetDescendants()) do
     addPrompt(object)
 end
 
-workspace.DescendantAdded:Connect(function(object)
+Workspace.DescendantAdded:Connect(function(object)
     if object:IsA("ProximityPrompt") then
         task.defer(addPrompt, object)
     end
 end)
 
-workspace.DescendantRemoving:Connect(function(object)
+Workspace.DescendantRemoving:Connect(function(object)
     if object:IsA("ProximityPrompt") then
         removePrompt(object)
     end
@@ -670,6 +803,7 @@ end)
 Header.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch then
+
         dragInput = input
     end
 end)
@@ -705,6 +839,14 @@ Close.Activated:Connect(function()
         conn:Disconnect()
         conn = nil
     end
+
+    for _, visualConnection in ipairs(VisualConnections) do
+        if visualConnection then
+            visualConnection:Disconnect()
+        end
+    end
+
+    table.clear(VisualConnections)
 
     ScreenGui:Destroy()
 end)
