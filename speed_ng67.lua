@@ -94,6 +94,7 @@ local function simplifyBrainrot(model)
 end
 
 -- LIGHTING
+
 Lighting.GlobalShadows = false
 Lighting.ShadowSoftness = 0
 Lighting.EnvironmentDiffuseScale = 0
@@ -106,6 +107,7 @@ for _, obj in ipairs(Lighting:GetChildren()) do
 end
 
 -- REMOVE SKY
+
 local function removeSky()
     for _, obj in ipairs(Lighting:GetChildren()) do
         if obj:IsA("Sky") then
@@ -126,6 +128,7 @@ VisualConnections[#VisualConnections + 1] =
     end)
 
 -- EXISTING MODELS
+
 for _, obj in ipairs(Workspace:GetDescendants()) do
     if obj:IsA("Model") and not isPlayer(obj) then
         simplifyBrainrot(obj)
@@ -133,6 +136,7 @@ for _, obj in ipairs(Workspace:GetDescendants()) do
 end
 
 -- NEW OBJECTS
+
 VisualConnections[#VisualConnections + 1] =
     Workspace.DescendantAdded:Connect(function(obj)
         task.defer(function()
@@ -148,132 +152,6 @@ VisualConnections[#VisualConnections + 1] =
 
 print("[WAW] BRAINROT PLASTIC FPS ACTIVATED")
 print("[WAW] SKY REMOVER ACTIVATED")
-
--- =========================================
--- ANTI RAGDOLL
--- =========================================
-
-local AntiRagdollState = {
-    enabled = false,
-    conn = nil,
-    ResetCooldown = 0,
-}
-
-local function stopAntiRagdoll()
-    AntiRagdollState.enabled = false
-
-    if AntiRagdollState.conn then
-        pcall(function()
-            AntiRagdollState.conn:Disconnect()
-        end)
-
-        AntiRagdollState.conn = nil
-    end
-end
-
-local function startAntiRagdoll()
-    if AntiRagdollState.conn then return end
-
-    AntiRagdollState.enabled = true
-
-    AntiRagdollState.conn = RunService.Heartbeat:Connect(function()
-        if not AntiRagdollState.enabled then return end
-
-        local character = Player.Character
-        if not character then return end
-
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
-        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
-
-        if not humanoid or not humanoidRootPart or humanoid.Health <= 0 then
-            return
-        end
-
-        local state = humanoid:GetState()
-        local currentTime = tick()
-
-        if state == Enum.HumanoidStateType.Physics
-            or state == Enum.HumanoidStateType.Ragdoll
-            or state == Enum.HumanoidStateType.FallingDown
-            or humanoid.PlatformStand then
-
-            if currentTime - AntiRagdollState.ResetCooldown > 0.15 then
-                AntiRagdollState.ResetCooldown = currentTime
-
-                pcall(function()
-                    humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-
-                    humanoidRootPart.AssemblyLinearVelocity = Vector3.zero
-                    humanoidRootPart.AssemblyAngularVelocity = Vector3.zero
-
-                    pcall(function()
-                        humanoidRootPart.Velocity = Vector3.zero
-                        humanoidRootPart.RotVelocity = Vector3.zero
-                    end)
-
-                    local cache = AntiRagdollState.jointCache
-
-                    if not cache or cache.char ~= character then
-                        local joints = {}
-
-                        for _, descendant in ipairs(character:GetDescendants()) do
-                            if descendant:IsA("Motor6D")
-                                or descendant:IsA("Constraint") then
-
-                                joints[#joints + 1] = descendant
-                            end
-                        end
-
-                        cache = {
-                            char = character,
-                            joints = joints
-                        }
-
-                        AntiRagdollState.jointCache = cache
-                    end
-
-                    for _, joint in ipairs(cache.joints) do
-                        if joint and joint.Parent then
-                            pcall(function()
-                                joint.Enabled = true
-                            end)
-                        end
-                    end
-
-                    if workspace.CurrentCamera then
-                        workspace.CurrentCamera.CameraSubject = humanoid
-                    end
-
-                    if AntiRagdollState.controlModule == nil then
-                        local playerModule = Player:FindFirstChild("PlayerScripts")
-                            and Player.PlayerScripts:FindFirstChild("PlayerModule")
-
-                        if playerModule then
-                            local ok, controlModule = pcall(function()
-                                return require(playerModule:FindFirstChild("ControlModule"))
-                            end)
-
-                            AntiRagdollState.controlModule =
-                                (ok and controlModule) or false
-                        end
-                    end
-
-                    local controlModule = AntiRagdollState.controlModule
-
-                    if controlModule and controlModule.Enable then
-                        pcall(function()
-                            controlModule:Enable()
-                        end)
-                    end
-
-                    humanoid.AutoRotate = true
-                    humanoid.PlatformStand = false
-                    humanoid.Sit = false
-                end)
-            end
-        end
-    end)
-end
 
 -- =========================================
 -- SPEED BOOST
@@ -367,16 +245,6 @@ Player.CharacterAdded:Connect(function()
     task.wait(0.4)
     lastMoveDir = Vector3.zero
 end)
-
-Player.CharacterAdded:Connect(function()
-    task.wait(0.5)
-    stopAntiRagdoll()
-    startAntiRagdoll()
-end)
-
-if Player.Character then
-    startAntiRagdoll()
-end
 
 -- =========================================
 -- GUI
@@ -833,7 +701,6 @@ Close.Activated:Connect(function()
     stopAutoBuy()
     setAnchor(false)
     updateInstantBuy()
-    stopAntiRagdoll()
 
     if conn then
         conn:Disconnect()
