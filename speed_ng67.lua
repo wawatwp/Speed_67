@@ -1,6 +1,6 @@
 
--- WAW MINI | OPTIMIZED COMPLETE + BRAINROT PLASTIC FPS
--- LocalScript | Roblox Studio
+-- WAW MINI | COMPACT EDITION FIXED
+-- LocalScript | Your Roblox Studio Experience
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -22,12 +22,86 @@ local States = {
 }
 
 local ThemeColor = Color3.fromRGB(138, 43, 226)
+local Connections = {}
+local VisualConnections = {}
+
+local function track(connection, list)
+    table.insert(list or Connections, connection)
+    return connection
+end
+
+-- =========================================
+-- INFINITE JUMP
+-- =========================================
+
+local InfiniteJump = {
+    enabled = true,
+    jumpConn = nil,
+    holdConn = nil
+}
+
+function InfiniteJump.Enable()
+    if InfiniteJump.jumpConn then return end
+
+    InfiniteJump.enabled = true
+
+    InfiniteJump.jumpConn = UserInputService.JumpRequest:Connect(function()
+        if not InfiniteJump.enabled then return end
+
+        local character = Player.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+
+        if root then
+            local velocity = root.AssemblyLinearVelocity
+            root.AssemblyLinearVelocity = Vector3.new(
+                velocity.X, 55, velocity.Z
+            )
+        end
+    end)
+
+    InfiniteJump.holdConn = RunService.Heartbeat:Connect(function()
+        if not InfiniteJump.enabled then return end
+
+        local character = Player.Character
+        if not character then return end
+
+        local root = character:FindFirstChild("HumanoidRootPart")
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+
+        if not root then return end
+
+        local held =
+            UserInputService:IsKeyDown(Enum.KeyCode.Space)
+            or (humanoid and humanoid.Jump == true)
+
+        if held and root.AssemblyLinearVelocity.Y < 30 then
+            local velocity = root.AssemblyLinearVelocity
+            root.AssemblyLinearVelocity = Vector3.new(
+                velocity.X, 55, velocity.Z
+            )
+        end
+    end)
+end
+
+function InfiniteJump.Disable()
+    InfiniteJump.enabled = false
+
+    if InfiniteJump.jumpConn then
+        InfiniteJump.jumpConn:Disconnect()
+        InfiniteJump.jumpConn = nil
+    end
+
+    if InfiniteJump.holdConn then
+        InfiniteJump.holdConn:Disconnect()
+        InfiniteJump.holdConn = nil
+    end
+end
+
+InfiniteJump.Enable()
 
 -- =========================================
 -- BRAINROT PLASTIC FPS
 -- =========================================
-
-local VisualConnections = {}
 
 local function cleanVisual(obj)
     if obj:IsA("BasePart") then
@@ -40,11 +114,9 @@ local function cleanVisual(obj)
         or obj:IsA("Beam")
         or obj:IsA("Fire")
         or obj:IsA("Smoke")
-        or obj:IsA("Sparkles") then
+        or obj:IsA("Sparkles")
+        or obj:IsA("Highlight") then
 
-        obj.Enabled = false
-
-    elseif obj:IsA("Highlight") then
         obj.Enabled = false
 
     elseif obj:IsA("Decal")
@@ -68,25 +140,13 @@ local function simplifyBrainrot(model)
         cleanVisual(obj)
     end
 
-    local humanoid = model:FindFirstChildOfClass("Humanoid")
-
-    if humanoid then
-        local animator = humanoid:FindFirstChildOfClass("Animator")
-
-        if animator then
-            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                track:Stop(0)
-            end
-        end
-    end
-
     for _, obj in ipairs(model:GetDescendants()) do
-        if obj:IsA("AnimationController") then
+        if obj:IsA("Humanoid") or obj:IsA("AnimationController") then
             local animator = obj:FindFirstChildOfClass("Animator")
 
             if animator then
-                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                    track:Stop(0)
+                for _, animation in ipairs(animator:GetPlayingAnimationTracks()) do
+                    animation:Stop(0)
                 end
             end
         end
@@ -106,8 +166,6 @@ for _, obj in ipairs(Lighting:GetChildren()) do
     end
 end
 
--- REMOVE SKY
-
 local function removeSky()
     for _, obj in ipairs(Lighting:GetChildren()) do
         if obj:IsA("Sky") then
@@ -118,14 +176,13 @@ end
 
 removeSky()
 
-VisualConnections[#VisualConnections + 1] =
-    Lighting.ChildAdded:Connect(function(obj)
-        if obj:IsA("Sky") then
-            obj:Destroy()
-        elseif obj:IsA("PostEffect") then
-            obj.Enabled = false
-        end
-    end)
+track(Lighting.ChildAdded:Connect(function(obj)
+    if obj:IsA("Sky") then
+        obj:Destroy()
+    elseif obj:IsA("PostEffect") then
+        obj.Enabled = false
+    end
+end), VisualConnections)
 
 -- EXISTING MODELS
 
@@ -137,21 +194,17 @@ end
 
 -- NEW OBJECTS
 
-VisualConnections[#VisualConnections + 1] =
-    Workspace.DescendantAdded:Connect(function(obj)
-        task.defer(function()
-            if not obj.Parent then return end
+track(Workspace.DescendantAdded:Connect(function(obj)
+    task.defer(function()
+        if not obj.Parent then return end
 
-            cleanVisual(obj)
+        cleanVisual(obj)
 
-            if obj:IsA("Model") then
-                simplifyBrainrot(obj)
-            end
-        end)
+        if obj:IsA("Model") then
+            simplifyBrainrot(obj)
+        end
     end)
-
-print("[WAW] BRAINROT PLASTIC FPS ACTIVATED")
-print("[WAW] SKY REMOVER ACTIVATED")
+end), VisualConnections)
 
 -- =========================================
 -- SPEED BOOST
@@ -160,42 +213,34 @@ print("[WAW] SKY REMOVER ACTIVATED")
 local BOOST_SPEED = 29
 local STEAL_SPEED = 20
 
-local enabled = true
 local lastMoveDir = Vector3.zero
-local conn
 
 local function isStealing()
     return Player:GetAttribute("Stealing") == true
 end
 
-local function getSpeed()
-    return isStealing() and STEAL_SPEED or BOOST_SPEED
-end
-
 local function applySpeed()
-    local char = Player.Character
-    if not char then return end
+    local character = Player.Character
+    if not character then return end
 
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local root = char:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
 
-    if not hum or not root or hum.Health <= 0 then return end
+    if not humanoid or not root or humanoid.Health <= 0 then return end
 
-    local state = hum:GetState()
+    local state = humanoid:GetState()
 
-    if hum.PlatformStand
+    if humanoid.PlatformStand
         or state == Enum.HumanoidStateType.Physics
         or state == Enum.HumanoidStateType.Ragdoll
         or state == Enum.HumanoidStateType.FallingDown then
-
         return
     end
 
-    local dir = hum.MoveDirection
+    local dir = humanoid.MoveDirection
 
     if dir.Magnitude > 0.05 then
         lastMoveDir = dir
-
     elseif lastMoveDir.Magnitude > 0.05 then
         local stillHolding = false
 
@@ -225,132 +270,22 @@ local function applySpeed()
         return
     end
 
-    local speed = getSpeed()
-    local vel = root.AssemblyLinearVelocity
+    local speed = isStealing() and STEAL_SPEED or BOOST_SPEED
+    local velocity = root.AssemblyLinearVelocity
 
     root.AssemblyLinearVelocity = Vector3.new(
         dir.Unit.X * speed,
-        vel.Y,
+        velocity.Y,
         dir.Unit.Z * speed
     )
 end
 
-conn = RunService.Heartbeat:Connect(function()
-    if enabled then
-        applySpeed()
-    end
-end)
+track(RunService.Heartbeat:Connect(applySpeed))
 
-Player.CharacterAdded:Connect(function()
+track(Player.CharacterAdded:Connect(function()
     task.wait(0.4)
     lastMoveDir = Vector3.zero
-end)
-
--- =========================================
--- GUI
--- =========================================
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "WAWMiniGUI"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = Player:WaitForChild("PlayerGui")
-
-local Main = Instance.new("Frame")
-Main.Size = UDim2.fromOffset(220, 184)
-Main.Position = UDim2.new(0.5, -110, 0.5, -92)
-Main.BackgroundColor3 = Color3.fromRGB(17, 17, 24)
-Main.BorderSizePixel = 0
-Main.Active = true
-Main.Parent = ScreenGui
-
-Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
-
-local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = ThemeColor
-MainStroke.Thickness = 1.5
-MainStroke.Parent = Main
-
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 36)
-Header.BackgroundColor3 = Color3.fromRGB(27, 25, 37)
-Header.BorderSizePixel = 0
-Header.Parent = Main
-
-Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 12)
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -40, 1, 0)
-Title.Position = UDim2.fromOffset(11, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "WAW MINI"
-Title.TextColor3 = Color3.new(1, 1, 1)
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 13
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = Header
-
-local Close = Instance.new("TextButton")
-Close.Size = UDim2.fromOffset(25, 25)
-Close.Position = UDim2.new(1, -30, 0, 5)
-Close.BackgroundColor3 = Color3.fromRGB(45, 35, 50)
-Close.Text = "×"
-Close.TextColor3 = Color3.new(1, 1, 1)
-Close.Font = Enum.Font.GothamBold
-Close.TextSize = 18
-Close.Parent = Header
-
-Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 7)
-
--- =========================================
--- ANCHOR
--- =========================================
-
-local AnchorCache = {}
-local AnchorCharacter = nil
-
-local function setAnchor(active)
-    local character = Player.Character
-    if not character then return end
-
-    if active then
-        if AnchorCharacter ~= character then
-            AnchorCache = {}
-            AnchorCharacter = character
-
-            for _, part in ipairs(character:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    AnchorCache[part] = part.Anchored
-                end
-            end
-        end
-
-        for _, part in ipairs(character:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.Anchored = true
-            end
-        end
-    else
-        for part, originalState in pairs(AnchorCache) do
-            if part and part.Parent then
-                part.Anchored = originalState
-            end
-        end
-
-        AnchorCache = {}
-        AnchorCharacter = nil
-    end
-end
-
-Player.CharacterAdded:Connect(function()
-    AnchorCache = {}
-    AnchorCharacter = nil
-
-    task.wait(0.5)
-
-    if States.Anchor then
-        setAnchor(true)
-    end
-end)
+end))
 
 -- =========================================
 -- PROMPT CACHE
@@ -393,10 +328,7 @@ local function addPrompt(object)
     table.insert(PromptCache, object)
 
     if States.InstantBuy then
-        if InstantBuyCache[object] == nil then
-            InstantBuyCache[object] = object.HoldDuration
-        end
-
+        InstantBuyCache[object] = object.HoldDuration
         object.HoldDuration = 0
     end
 end
@@ -404,6 +336,12 @@ end
 local function removePrompt(object)
     PromptSet[object] = nil
     AutoBuyBusy[object] = nil
+
+    for i = #PromptCache, 1, -1 do
+        if PromptCache[i] == object then
+            table.remove(PromptCache, i)
+        end
+    end
 
     local original = InstantBuyCache[object]
 
@@ -420,17 +358,17 @@ for _, object in ipairs(Workspace:GetDescendants()) do
     addPrompt(object)
 end
 
-Workspace.DescendantAdded:Connect(function(object)
+track(Workspace.DescendantAdded:Connect(function(object)
     if object:IsA("ProximityPrompt") then
         task.defer(addPrompt, object)
     end
-end)
+end))
 
-Workspace.DescendantRemoving:Connect(function(object)
+track(Workspace.DescendantRemoving:Connect(function(object)
     if object:IsA("ProximityPrompt") then
         removePrompt(object)
     end
-end)
+end))
 
 -- =========================================
 -- INSTANT BUY
@@ -468,7 +406,6 @@ local autoBuyAccumulator = 0
 
 local function getPromptPosition(prompt)
     local parent = prompt.Parent
-
     if not parent then return nil end
 
     if parent:IsA("Attachment") then
@@ -493,10 +430,7 @@ local function tryAutoBuy(prompt)
     local position = getPromptPosition(prompt)
 
     if not root or not position then return end
-
-    if (root.Position - position).Magnitude > AUTO_BUY_DISTANCE then
-        return
-    end
+    if (root.Position - position).Magnitude > AUTO_BUY_DISTANCE then return end
 
     AutoBuyBusy[prompt] = true
 
@@ -572,33 +506,141 @@ local function stopAutoBuy()
 end
 
 -- =========================================
--- GUI TOGGLES
+-- GUI
+-- =========================================
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "WAWMiniGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = Player:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(184, 143)
+Main.Position = UDim2.new(0.5, -92, 0.5, -71)
+Main.BackgroundColor3 = Color3.fromRGB(17, 17, 24)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Parent = ScreenGui
+
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = ThemeColor
+MainStroke.Thickness = 1.4
+MainStroke.Parent = Main
+
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 30)
+Header.BackgroundColor3 = Color3.fromRGB(27, 25, 37)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -38, 1, 0)
+Title.Position = UDim2.fromOffset(10, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "WAW MINI"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 12
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Header
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(22, 22)
+Close.Position = UDim2.new(1, -26, 0, 4)
+Close.BackgroundColor3 = Color3.fromRGB(45, 35, 50)
+Close.Text = "×"
+Close.TextColor3 = Color3.new(1, 1, 1)
+Close.Font = Enum.Font.GothamBold
+Close.TextSize = 16
+Close.Parent = Header
+
+Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 6)
+
+-- =========================================
+-- ANCHOR
+-- =========================================
+
+local AnchorCache = {}
+local AnchorCharacter = nil
+
+local function setAnchor(active)
+    local character = Player.Character
+    if not character then return end
+
+    if active then
+        if AnchorCharacter ~= character then
+            AnchorCache = {}
+            AnchorCharacter = character
+
+            for _, part in ipairs(character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    AnchorCache[part] = part.Anchored
+                end
+            end
+        end
+
+        for _, part in ipairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.Anchored = true
+            end
+        end
+    else
+        for part, originalState in pairs(AnchorCache) do
+            if part and part.Parent then
+                part.Anchored = originalState
+            end
+        end
+
+        table.clear(AnchorCache)
+        AnchorCharacter = nil
+    end
+end
+
+track(Player.CharacterAdded:Connect(function()
+    AnchorCache = {}
+    AnchorCharacter = nil
+
+    task.wait(0.5)
+
+    if States.Anchor then
+        setAnchor(true)
+    end
+end))
+
+-- =========================================
+-- TOGGLE CREATOR
 -- =========================================
 
 local function CreateToggle(name, stateKey, y, callback)
     local Row = Instance.new("Frame")
-    Row.Size = UDim2.new(1, -16, 0, 38)
-    Row.Position = UDim2.fromOffset(8, y)
+    Row.Size = UDim2.new(1, -14, 0, 30)
+    Row.Position = UDim2.fromOffset(7, y)
     Row.BackgroundColor3 = Color3.fromRGB(30, 29, 40)
     Row.BorderSizePixel = 0
     Row.Parent = Main
 
-    Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 7)
 
     local Label = Instance.new("TextLabel")
-    Label.Size = UDim2.new(1, -65, 1, 0)
-    Label.Position = UDim2.fromOffset(10, 0)
+    Label.Size = UDim2.new(1, -57, 1, 0)
+    Label.Position = UDim2.fromOffset(9, 0)
     Label.BackgroundTransparency = 1
     Label.Text = name
     Label.TextColor3 = Color3.new(1, 1, 1)
     Label.Font = Enum.Font.GothamSemibold
-    Label.TextSize = 11
+    Label.TextSize = 10
     Label.TextXAlignment = Enum.TextXAlignment.Left
     Label.Parent = Row
 
     local Button = Instance.new("TextButton")
-    Button.Size = UDim2.fromOffset(45, 23)
-    Button.Position = UDim2.new(1, -53, 0.5, -11)
+    Button.Size = UDim2.fromOffset(39, 20)
+    Button.Position = UDim2.new(1, -46, 0.5, -10)
     Button.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
     Button.Text = "OFF"
     Button.TextColor3 = Color3.new(1, 1, 1)
@@ -614,20 +656,20 @@ local function CreateToggle(name, stateKey, y, callback)
 
         Button.Text = active and "ON" or "OFF"
 
-        TweenService:Create(Button, TweenInfo.new(0.2), {
+        TweenService:Create(Button, TweenInfo.new(0.15), {
             BackgroundColor3 = active and ThemeColor
                 or Color3.fromRGB(55, 55, 65)
         }):Play()
     end
 
-    Button.Activated:Connect(function()
+    track(Button.Activated:Connect(function()
         States[stateKey] = not States[stateKey]
         callback(States[stateKey])
         update()
-    end)
+    end))
 end
 
-CreateToggle("Auto Buy", "AutoBuy", 44, function(active)
+CreateToggle("Auto Buy", "AutoBuy", 36, function(active)
     if active then
         startAutoBuy()
     else
@@ -635,11 +677,11 @@ CreateToggle("Auto Buy", "AutoBuy", 44, function(active)
     end
 end)
 
-CreateToggle("Anchor Character", "Anchor", 88, function(active)
+CreateToggle("Anchor", "Anchor", 71, function(active)
     setAnchor(active)
 end)
 
-CreateToggle("Instant Buy", "InstantBuy", 132, function()
+CreateToggle("Instant Buy", "InstantBuy", 106, function()
     updateInstantBuy()
 end)
 
@@ -652,7 +694,7 @@ local dragInput
 local dragStart
 local startPosition
 
-Header.InputBegan:Connect(function(input)
+track(Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
 
@@ -660,23 +702,23 @@ Header.InputBegan:Connect(function(input)
         dragStart = input.Position
         startPosition = Main.Position
 
-        input.Changed:Connect(function()
+        track(input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
                 dragging = false
             end
-        end)
+        end))
     end
-end)
+end))
 
-Header.InputChanged:Connect(function(input)
+track(Header.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch then
 
         dragInput = input
     end
-end)
+end))
 
-UserInputService.InputChanged:Connect(function(input)
+track(UserInputService.InputChanged:Connect(function(input)
     if dragging and input == dragInput then
         local delta = input.Position - dragStart
 
@@ -687,33 +729,44 @@ UserInputService.InputChanged:Connect(function(input)
             startPosition.Y.Offset + delta.Y
         )
     end
-end)
+end))
 
 -- =========================================
--- CLOSE / CLEANUP
+-- HIDE / SHOW GUI
 -- =========================================
 
+local MinimizedButton = Instance.new("TextButton")
+MinimizedButton.Name = "WAWRestore"
+MinimizedButton.Size = UDim2.fromOffset(38, 38)
+MinimizedButton.Position = UDim2.new(0, 12, 0.5, -19)
+MinimizedButton.BackgroundColor3 = Color3.fromRGB(27, 25, 37)
+MinimizedButton.Text = "W"
+MinimizedButton.TextColor3 = Color3.new(1, 1, 1)
+MinimizedButton.Font = Enum.Font.GothamBold
+MinimizedButton.TextSize = 17
+MinimizedButton.AutoButtonColor = true
+MinimizedButton.Visible = false
+MinimizedButton.Parent = ScreenGui
+
+Instance.new("UICorner", MinimizedButton).CornerRadius = UDim.new(0, 10)
+
+local RestoreStroke = Instance.new("UIStroke")
+RestoreStroke.Color = ThemeColor
+RestoreStroke.Thickness = 1.5
+RestoreStroke.Parent = MinimizedButton
+
+-- X: solo oculta la ventana
 Close.Activated:Connect(function()
-    States.AutoBuy = false
-    States.InstantBuy = false
-    States.Anchor = false
-
-    stopAutoBuy()
-    setAnchor(false)
-    updateInstantBuy()
-
-    if conn then
-        conn:Disconnect()
-        conn = nil
-    end
-
-    for _, visualConnection in ipairs(VisualConnections) do
-        if visualConnection then
-            visualConnection:Disconnect()
-        end
-    end
-
-    table.clear(VisualConnections)
-
-    ScreenGui:Destroy()
+    Main.Visible = false
+    MinimizedButton.Visible = true
 end)
+
+-- W: vuelve a mostrar la ventana
+MinimizedButton.Activated:Connect(function()
+    Main.Visible = true
+    MinimizedButton.Visible = false
+end)
+
+print("[WAW MINI] READY")
+print("[WAW MINI] INFINITE JUMP ACTIVE")
+print("[WAW MINI] HIDE/SHOW ACTIVE")
