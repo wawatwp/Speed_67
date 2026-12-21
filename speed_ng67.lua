@@ -210,7 +210,7 @@ end), VisualConnections)
 -- SPEED BOOST
 -- =========================================
 
-local BOOST_SPEED = 47
+local BOOST_SPEED = 32
 local STEAL_SPEED = 20
 
 local lastMoveDir = Vector3.zero
